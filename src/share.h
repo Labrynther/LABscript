@@ -48,6 +48,7 @@ typedef enum {
     AST_INDEX,
     AST_CAST,
     AST_PIPE,
+    AST_ASSIGNMENT,
 
     // Primitives
     AST_IDENTIFIER,
@@ -164,15 +165,36 @@ typedef struct {
 } ListNode;
 
 typedef struct {
+    unsigned short start;
+    unsigned short end;
+    StateType direction;
+} PipelineUnit;
+
+typedef struct {
+    ASTNode base;
+
+    PipelineUnit* units;
+    unsigned short unitCount;
+
+    ASTNode** elements;
+    unsigned short elementsCount;
+
+    StateType* directions;
+} PipelineNode;
+
+typedef struct {
     ASTNode base;
 
     ASTNode** elements;
-    StateType* directions;
+    unsigned short elementsCount;
+
+    PipelineUnit* units;
+    unsigned short unitCount;
+
     TokenType* pipeTypes;
     StateType* operations;
-
-    unsigned short elementsCount;
-} PipelineNode;
+    StateType* directions;
+} AssignmentNode;
 
 typedef struct {
     StateType type;
@@ -213,12 +235,20 @@ typedef struct {
     unsigned short pragmaCount;
     unsigned short pragmaCapacity;
 
+    PipelineUnit* pipeUnitBuffer;
+    unsigned short pipeUnitBufferCount;
+    unsigned short pipeUnitBufferCapacity;
+
     ProgramNode* AST;
 
     int depth;
 
     bool hadError;
 } ParserState;
+
+typedef struct {
+    
+} SemaState;
 
 typedef struct {
     char* filename;

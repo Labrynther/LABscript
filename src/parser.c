@@ -1,4 +1,5 @@
 #include "share.h"
+#include "tokens.h"
 
 #define NODE_PAGE_SIZE 4096
 #define BUFFER_SIZE 2048
@@ -57,6 +58,9 @@ ParserState* initParser(char* filename, int fileSize, const char* file, Token* t
     initParse->directionBufferCount = 0;
 
     initParse->pipeTypeBuffer = allocate(sizeof(TokenType) * BUFFER_SIZE);
+    initParse->pipeTypeBufferCount = 0;
+
+    initParse->pipeUnitBuffer = allocate(sizeof(PipelineUnit) * BUFFER_SIZE);
     initParse->pipeTypeBufferCount = 0;
 
     initParse->opBuffer = allocate(sizeof(StateType) * BUFFER_SIZE);
@@ -154,6 +158,7 @@ static inline bool checkToken(TokenType type, StateType state, ParserState* pars
 #define ROOT_IDENTIFIER_MASK ((1ULL << IDENTIFIER_OBJ) | (1ULL << IDENTIFIER_NAMESPACE) | (1ULL << IDENTIFIER_STRUCT) | (1ULL << IDENTIFIER_ENUM))
 #define DIRECTIVE_MASK ((1ULL << IDENTIFIER_PRAGMA))
 #define PIPELINE_MASK ((1ULL << TOKEN_PIPE) | (1ULL << TOKEN_ASSIGN_PIPE) | (1ULL << TOKEN_ASSIGN_OP_LEFT) | (1ULL << TOKEN_ASSIGN_OP_RIGHT))
+#define ASSIGN_OP_MASK ((1ULL << TOKEN_ASSIGN_OP) | (1ULL << TOKEN_ASSIGN_OP_LEFT) | (1ULL << TOKEN_ASSIGN_OP_RIGHT))
 
 static inline void synchronize(ParserState* parser) {
     parser->elementBufferCount = 0;
@@ -230,6 +235,7 @@ ASTNode* parsePrefixUnary(ParserState* parser);
 ASTNode* parsePostfixUnary(ASTNode* left, ParserState* parser);
 ASTNode* parseBinary(ASTNode* left, ParserState* parser);
 ASTNode* parsePipe(ASTNode* left, ParserState* parser);
+ASTNode* parseAssignmentPipe(ASTNode* left, ParserState* parser);
 ASTNode* parseBucket(ParserState* parser) ;
 ASTNode* parseGrouping(ParserState* parser);
 ASTNode* parseList(ParserState* parser);
@@ -272,7 +278,7 @@ ParseRule fetchRule(Token token) {
         case TOKEN_ASSIGN_OP:
         case TOKEN_ASSIGN_OP_LEFT:
         case TOKEN_ASSIGN_OP_RIGHT:
-            rule.infix = parsePipe;
+            rule.infix = parseAssignmentPipe;
             rule.rank = PREC_ASSIGNMENT;
             break;
 
@@ -450,51 +456,61 @@ ASTNode* parseGrouping(ParserState* parser) {
     return innerNode;
 }
 
-ASTNode* parsePipe(ASTNode* left, ParserState* parser) {
-    PipelineNode* node = allocNode(parser->nodePages, sizeof(PipelineNode));
-    node->base.type = AST_PIPE;
+ASTNode* parseAssignmentPipe(ASTNode* left, ParserState* parser) {
+    AssignmentNode* node = allocNode(parser->nodePages, sizeof(AssignmentNode));
+    node->base.type = AST_ASSIGNMENT;
     node->base.mainToken = previous(parser);
-    parser->directionBuffer = reallocate(parser->directionBuffer, parser->elementBufferCapacity * sizeof(ASTNode*));
-    
+
     int elemIdx = parser->elementBufferCount;
     int dirIdx = parser->directionBufferCount;
     int pipeTypeIdx = parser->pipeTypeBufferCount;
     int opIdx = parser->opBufferCount;
+    int unitIdx = parser->pipeUnitBufferCount;
+
+    StateType activeDirection = NONE;
+    int unitStart = 0;
 
     parser->elementBuffer[parser->elementBufferCount++] = left;
-    parser->directionBuffer[parser->directionBufferCount++] = NONE;
-    parser->pipeTypeBuffer[parser->pipeTypeBufferCount++] = TOKEN_UNKNOWN;
-    parser->opBuffer[parser->opBufferCount++] = NONE;
 
     while (true) {
         if (parser->elementBufferCount >= parser->elementBufferCapacity) {
             parser->elementBuffer = reallocate(parser->elementBuffer, (parser->elementBufferCapacity += BUFFER_SIZE) * sizeof(ASTNode*));
             parser->directionBuffer = reallocate(parser->directionBuffer, parser->elementBufferCapacity * sizeof(StateType));
             parser->pipeTypeBuffer = reallocate(parser->pipeTypeBuffer, parser->elementBufferCapacity * sizeof(TokenType));
+            parser->pipeUnitBuffer = reallocate(parser->pipeUnitBuffer, parser->elementBufferCapacity * sizeof(PipelineUnit));
             parser->opBuffer = reallocate(parser->opBuffer, parser->elementBufferCapacity * sizeof(StateType));
         }
 
         TokenType currentPipe = previous(parser).type;
         StateType currentState = previous(parser).state;
 
-        if (currentPipe == TOKEN_PIPE || currentPipe== TOKEN_ASSIGN_PIPE) {
+        StateType currentDir = (currentPipe == TOKEN_ASSIGN_OP) ? NONE : ((currentPipe == TOKEN_ASSIGN_PIPE) ? (currentState) : ((currentPipe == TOKEN_ASSIGN_OP_LEFT) ? LEFT : RIGHT));
+
+        if(currentPipe == TOKEN_ASSIGN_PIPE) {
             parser->directionBuffer[parser->directionBufferCount++] = currentState;
-            parser->pipeTypeBuffer[parser->pipeTypeBufferCount++] = currentPipe;
             parser->opBuffer[parser->opBufferCount++] = NONE;
         } else {
-            parser->pipeTypeBuffer[parser->pipeTypeBufferCount++] = currentPipe;
+            parser->directionBuffer[parser->directionBufferCount++] = currentDir;
             parser->opBuffer[parser->opBufferCount++] = currentState;
-
-            if (currentPipe == TOKEN_ASSIGN_OP_RIGHT) {
-                parser->directionBuffer[parser->directionBufferCount++] = RIGHT;
-            } else if (currentPipe == TOKEN_ASSIGN_OP_LEFT) {
-                parser->directionBuffer[parser->directionBufferCount++] = LEFT;
-            } else {
-                parser->directionBuffer[parser->directionBufferCount++] = NONE; // For neutral +=
-            }
         }
 
-        parser->elementBuffer[parser->elementBufferCount++] = parsePrecedence(PREC_PIPE, parser);
+        parser->pipeTypeBuffer[parser->pipeTypeBufferCount++] = currentPipe;
+
+        parser->elementBuffer[parser->elementBufferCount++] = parsePrecedence(PREC_ASSIGNMENT, parser);
+
+        if(activeDirection != NONE && currentDir != NONE && activeDirection != currentDir) {
+            PipelineUnit unit = {
+                .start = unitStart,
+                .end = (parser->elementBufferCount - elemIdx) - 1,
+                .direction = activeDirection,
+            };
+
+            parser->pipeUnitBuffer[parser->pipeUnitBufferCount++] = unit;
+
+            unitStart = unit.end;
+            activeDirection = currentDir;
+        } else if (activeDirection == NONE) activeDirection = currentDir;
+
 
         if ((((1ULL << tokenPeek(0, parser).type) & PIPELINE_MASK) != 0) && !checkType(TOKEN_EOF, parser)) {
             advance(parser);
@@ -502,6 +518,14 @@ ASTNode* parsePipe(ASTNode* left, ParserState* parser) {
             break;
         }
     }
+
+    PipelineUnit finalUnit = {
+        .start = unitStart,
+        .end = (parser->elementBufferCount - elemIdx) - 1,
+        .direction = activeDirection,
+    };
+
+        parser->pipeUnitBuffer[parser->pipeUnitBufferCount++] = finalUnit;
 
     node->elements = allocate((parser->elementBufferCount - elemIdx) * sizeof(ASTNode*));
     memcpy(node->elements, &parser->elementBuffer[elemIdx], (parser->elementBufferCount - elemIdx) * sizeof(ASTNode*));
@@ -515,12 +539,103 @@ ASTNode* parsePipe(ASTNode* left, ParserState* parser) {
     node->operations = allocate((parser->opBufferCount - opIdx) * sizeof(StateType));
     memcpy(node->operations, &parser->opBuffer[opIdx], (parser->opBufferCount - opIdx) * sizeof(StateType));
 
+    node->units = allocate((parser->pipeUnitBufferCount - unitIdx) * sizeof(PipelineUnit));
+    memcpy(node->units, &parser->pipeUnitBuffer[unitIdx], (parser->pipeUnitBufferCount - unitIdx) * sizeof(PipelineUnit));
+
     node->elementsCount = parser->elementBufferCount - elemIdx;
+    node->unitCount = parser->pipeUnitBufferCount - unitIdx;
 
     parser->elementBufferCount = elemIdx;
     parser->directionBufferCount = dirIdx;
     parser->pipeTypeBufferCount = pipeTypeIdx;
     parser->opBufferCount = opIdx;
+    parser->pipeUnitBufferCount = unitIdx;
+    
+    return (ASTNode*)node;
+}
+
+ASTNode* parsePipe(ASTNode* left, ParserState* parser) {
+    PipelineNode* node = allocNode(parser->nodePages, sizeof(PipelineNode));
+    node->base.type = AST_PIPE;
+    node->base.mainToken = previous(parser);
+    
+    int elemIdx = parser->elementBufferCount;
+    int dirIdx = parser->directionBufferCount;
+    int pipeTypeIdx = parser->pipeTypeBufferCount;
+    int opIdx = parser->opBufferCount;
+    int unitIdx = parser->pipeUnitBufferCount;
+
+    StateType activeDirection = NONE;
+    int unitStart = 0;
+
+    parser->elementBuffer[parser->elementBufferCount++] = left;
+
+    while (true) {
+        if (parser->elementBufferCount >= parser->elementBufferCapacity) {
+            parser->elementBuffer = reallocate(parser->elementBuffer, (parser->elementBufferCapacity += BUFFER_SIZE) * sizeof(ASTNode*));
+            parser->directionBuffer = reallocate(parser->directionBuffer, parser->elementBufferCapacity * sizeof(StateType));
+            parser->pipeTypeBuffer = reallocate(parser->pipeTypeBuffer, parser->elementBufferCapacity * sizeof(TokenType));
+            parser->pipeUnitBuffer = reallocate(parser->pipeUnitBuffer, parser->elementBufferCapacity * sizeof(PipelineUnit));
+            parser->opBuffer = reallocate(parser->opBuffer, parser->elementBufferCapacity * sizeof(StateType));
+        }
+
+        TokenType currentPipe = previous(parser).type;
+        StateType currentDirection = previous(parser).state;
+
+
+        parser->directionBuffer[parser->directionBufferCount++] = currentDirection;
+        parser->pipeTypeBuffer[parser->pipeTypeBufferCount++] = currentPipe;
+        parser->opBuffer[parser->opBufferCount++] = NONE;
+
+        if (activeDirection == NONE) {
+            activeDirection = currentDirection;
+        } else if(activeDirection != NONE && currentDirection != NONE && activeDirection != currentDirection) {
+            PipelineUnit unit = {
+                .start = unitStart,
+                .end = (parser->elementBufferCount - elemIdx) - 1,
+                .direction = activeDirection,
+            };
+
+            parser->pipeUnitBuffer[parser->pipeUnitBufferCount++] = unit;
+
+            unitStart = unit.end;
+            activeDirection = currentDirection;
+        }
+
+        parser->elementBuffer[parser->elementBufferCount++] = parsePrecedence(PREC_PIPE, parser);
+
+        if ((((1ULL << tokenPeek(0, parser).type) & PIPELINE_MASK) != 0) && !checkType(TOKEN_EOF, parser)) {
+            advance(parser);
+        } else {
+            break;
+        }
+    }
+
+    PipelineUnit finalUnit = {
+        .start = unitStart,
+        .end = (parser->elementBufferCount - elemIdx) - 1,
+        .direction = activeDirection,
+    };
+
+    parser->pipeUnitBuffer[parser->pipeUnitBufferCount++] = finalUnit;
+
+    node->elements = allocate((parser->elementBufferCount - elemIdx) * sizeof(ASTNode*));
+    memcpy(node->elements, &parser->elementBuffer[elemIdx], (parser->elementBufferCount - elemIdx) * sizeof(ASTNode*));
+
+    node->directions = allocate((parser->directionBufferCount - dirIdx) * sizeof(StateType));
+    memcpy(node->directions, &parser->directionBuffer[dirIdx], (parser->directionBufferCount - dirIdx) * sizeof(StateType));
+
+    node->units = allocate((parser->pipeUnitBufferCount - unitIdx) * sizeof(PipelineUnit));
+    memcpy(node->units, &parser->pipeUnitBuffer[unitIdx], (parser->pipeUnitBufferCount - unitIdx) * sizeof(PipelineUnit));
+
+    node->elementsCount = parser->elementBufferCount - elemIdx;
+    node->unitCount = parser->pipeUnitBufferCount - unitIdx;
+
+    parser->elementBufferCount = elemIdx;
+    parser->directionBufferCount = dirIdx;
+    parser->pipeTypeBufferCount = pipeTypeIdx;
+    parser->opBufferCount = opIdx;
+    parser->pipeUnitBufferCount = unitIdx;
 
     return (ASTNode*)node;
 }
@@ -913,8 +1028,54 @@ void showAST(ParserState* parser, ASTNode* node, int depth) {
             printf("PIPELINE:\n");
             printIndent(depth + 1);
             printf("Elements (%d):\n", ((PipelineNode*)node)->elementsCount);
+
             for(int i = 0; i < ((PipelineNode*)node)->elementsCount; i++) {
                 showAST(parser, ((PipelineNode*)node)->elements[i], depth + 2);
+            }
+
+            printIndent(depth + 1);
+            printf("Units (%d):\n", ((PipelineNode*)node)->unitCount);
+
+            for(int i = 0; i < ((PipelineNode*)node)->unitCount; i++) {
+                printIndent(depth + 2);
+                printf("[%d] Direction: %s\n", i, fetchTokenStateString(((PipelineNode*)node)->units[i].direction));
+                printIndent(depth + 2);
+                printf("[%d] Start: %d\n", i, ((PipelineNode*)node)->units[i].start);
+                printIndent(depth + 2);
+                printf("[%d] End: %d\n", i, ((PipelineNode*)node)->units[i].end);
+            }
+            break;
+
+        case AST_ASSIGNMENT:
+            printf("ASSIGNMENT_PIPELINE:\n");
+            printIndent(depth + 1);
+            printf("Elements (%d):\n", ((AssignmentNode*)node)->elementsCount);
+
+            for(int i = 0; i < ((AssignmentNode*)node)->elementsCount; i++) {
+                showAST(parser, ((AssignmentNode*)node)->elements[i], depth + 2);
+
+                if (i < ((AssignmentNode*)node)->elementsCount - 1) {
+                    printIndent(depth + 2);
+                    printf("pipeType: %s\n", fetchTokenTypeString(((AssignmentNode*)node)->pipeTypes[i]));
+                    if (((1ULL << ((AssignmentNode*)node)->pipeTypes[i]) & (ASSIGN_OP_MASK)) != 0) {
+                        printIndent(depth + 2);
+                        printf("Operation: %s\n", fetchTokenStateString(((AssignmentNode*)node)->operations[i]));
+                    }
+                }
+            }
+
+            printIndent(depth + 1);
+            printf("Units (%d):\n", ((AssignmentNode*)node)->unitCount);
+
+            for(int i = 0; i < ((AssignmentNode*)node)->unitCount; i++) {
+                printIndent(depth + 2);
+                printf("Direction: %s\n", fetchTokenStateString(((AssignmentNode*)node)->units[i].direction));
+
+                printIndent(depth + 2);
+                printf("Start: %d\n", ((AssignmentNode*)node)->units[i].start);
+
+                printIndent(depth + 2);
+                printf("End: %d\n", ((AssignmentNode*)node)->units[i].end);
             }
             break;
 
