@@ -1,36 +1,21 @@
 #include <ctype.h>
+#include <stdint.h>
 
 #include "share.h"
 #include "keywordHash.h"
-#include "tokens.h"
 
 #define ORIG_TOKEN_CAPACITY 512
 
-LexerState* initLexer(char* filename, char* fileContent, size_t fileSize) {
-    LexerState* initLex = allocate(sizeof(LexerState));
+// TODO: combine lexer + parser
 
-    initLex->filename = filename;
-    initLex->file = fileContent;
-    initLex->fileSize = fileSize;
-    initLex->position = 0;
-    initLex->currentLine = 1;
-    initLex->currentColumn = 1;
-    initLex->capacity = ORIG_TOKEN_CAPACITY;
-    initLex->count = 0;
-
-    initLex->tokenArray = allocate(sizeof(Token) * initLex->capacity);
-
-    return initLex;
-}
-
-char charPeek(size_t n, LexerState *lexer) {
+char charPeek(size_t n, ParserState *lexer) {
     if(lexer->position + n < lexer->fileSize) 
         return lexer->file[lexer->position + n];
 
     return '\0';
 }
 
-bool changePosition(int n, LexerState* lexer) {
+bool changePosition(int n, ParserState* lexer) {
     for (int i = 0; i < n; i++) {
         if(lexer->position < lexer->fileSize) {
             if (lexer->currentChar == '\n') {
@@ -50,15 +35,10 @@ bool changePosition(int n, LexerState* lexer) {
     return true;
 }
 
-Token generateToken(TokenType type, StateType state, TokenLocation startPos, LexerState *lexer) {
-    if (lexer->count == lexer->capacity) {
-        int newCapacity = lexer->capacity + ORIG_TOKEN_CAPACITY;
+Token generateToken(TokenType type, StateType state, TokenLocation startPos, ParserState *lexer) {
+    lexer->previousToken = lexer->currentToken;
 
-        lexer->tokenArray = reallocate(lexer->tokenArray, newCapacity * sizeof(Token));
-        lexer->capacity = newCapacity;
-    }
-
-    Token lexeme = {
+    Token token = {
         .type = type,
         .state = state,
         .pos.loc = startPos.loc,
@@ -66,14 +46,12 @@ Token generateToken(TokenType type, StateType state, TokenLocation startPos, Lex
         .pos.column = startPos.column,
         .pos.length = lexer->position - startPos.loc,
     };
-    
-    lexer->tokenArray[lexer->count] = lexeme;
-    lexer->count++;
 
-    return lexeme;
+    lexer->currentToken = token;
+    return token;
 }
 
-Token scanToken(LexerState* lexer) {
+Token scanToken(ParserState* lexer) {
     continueScan:
 
     while (isspace((unsigned char)charPeek(0, lexer))) changePosition(1, lexer);
@@ -91,7 +69,7 @@ Token scanToken(LexerState* lexer) {
     if(lexer->position >= lexer->fileSize) return generateToken(TOKEN_EOF, NONE, startPos, lexer);
 
     switch(lexer->currentChar) {
-        case '"':
+        case '"': // TODO: escape sequences
             changePosition(1, lexer);
             while (lexer->currentChar != '"') {
                 if(lexer->position >= lexer->fileSize) {
@@ -126,6 +104,7 @@ Token scanToken(LexerState* lexer) {
 
         case ':':
             if(charPeek(1, lexer) == ':') {
+                changePosition(2, lexer);
                 return generateToken(TOKEN_SCOPE_RESOLVE, NONE, startPos, lexer);
             }
 
@@ -212,7 +191,9 @@ Token scanToken(LexerState* lexer) {
         case '/':
             // Handle Comments
             if(charPeek(1, lexer) == '/') {
-                while((lexer->currentChar != '\n') && changePosition(1, lexer));
+                while(lexer->currentChar != '\n') {
+                    if (!changePosition(1, lexer)) break;
+                }
                 goto continueScan;
             } else if (charPeek(1, lexer) == '*') {
                 changePosition(2, lexer);
@@ -241,10 +222,63 @@ Token scanToken(LexerState* lexer) {
             opState = OP_MODULO;
             goto checkAssignments;
 
+        case '#': { // TODO: fix ts bro
+            changePosition(1, lexer);
+            Token temp = scanToken(lexer);
+
+            switch (temp.state) {
+                case IDENTIFIER_PRAGMA: {
+                    Pragma* pragma = (Pragma*) createDirective(IDENTIFIER_PRAGMA, startPos, sizeof(Pragma), (Directive*) lexer->directives->data);
+
+                    pragma->args = vector(sizeof(Token), 16);
+                    pragma->directive.directiveType = temp.state;
+                    pragma->directive.loc = startPos;
+
+                    while (1) {
+                        if (next(lexer).type == TOKEN_SEMICOLON) break;
+
+                        temp = scanToken(lexer);
+                        if (temp.type == TOKEN_IDENTIFIER || temp.type == TOKEN_LITERAL) {
+                            push(pragma->args, &temp);
+                        } else {
+                            break;
+                        }
+                    }
+
+                    consume(TOKEN_SEMICOLON, NONE, lexer);
+
+                    push(lexer->directives, &pragma->args->data);
+                    break;
+                }
+
+                case IDENTIFIER_MACRO: { // TODO: turn this from a token parsing problem to a string parsing one
+                    Token input = consume(TOKEN_LITERAL, LITERAL_STRING, lexer);
+                    Token target = consume(TOKEN_LITERAL, LITERAL_STRING, lexer);
+                    consume(TOKEN_SEMICOLON, NONE, lexer);
+                    // unfinished
+                    break;
+                }
+
+                default: {
+                    char receivedWord[128];
+                    extractTokenText(lexer->file, temp, receivedWord, sizeof(receivedWord));
+
+                    throwError(lexer->filename, lexer->fileSize, lexer->file, temp.pos,
+                            ERROR_EXPECTED, TOKEN_IDENTIFIER, ERROR,
+                            "known compile-time directive (lowercase, e.g. macro, pragma)", receivedWord);
+                    // TODO: finish
+                    synchronize(lexer);
+                    break;
+                }
+            }
+
+            goto continueScan;
+        }
+
         case ';': changePosition(1, lexer); return generateToken(TOKEN_SEMICOLON, NONE, startPos, lexer);
         case ',': changePosition(1, lexer); return generateToken(TOKEN_COMMA, NONE, startPos, lexer);
-        case '(': changePosition(1, lexer); return generateToken(TOKEN_PAREN, NONE, startPos, lexer);
-        case ')': changePosition(1, lexer); return generateToken(TOKEN_PAREN, NONE, startPos, lexer);
+        case '(': changePosition(1, lexer); return generateToken(TOKEN_PAREN, LEFT, startPos, lexer);
+        case ')': changePosition(1, lexer); return generateToken(TOKEN_PAREN, RIGHT, startPos, lexer);
         case '{': changePosition(1, lexer); return generateToken(TOKEN_BRACE, LEFT, startPos, lexer);
         case '}': changePosition(1, lexer); return generateToken(TOKEN_BRACE, RIGHT, startPos, lexer);
         case '[': changePosition(1, lexer); return generateToken(TOKEN_BRACKET, LEFT, startPos, lexer);
@@ -252,7 +286,6 @@ Token scanToken(LexerState* lexer) {
         case '>': changePosition(1, lexer); return generateToken(TOKEN_ANGLE, RIGHT, startPos, lexer);
         case '?': changePosition(1, lexer); return generateToken(TOKEN_QMARK, NONE, startPos, lexer);
         case '&': changePosition(1, lexer); return generateToken(TOKEN_AMPERSAND, NONE, startPos, lexer);
-        case '#': changePosition(1, lexer); return generateToken(TOKEN_OCTOTHROPE, NONE, startPos, lexer);
         case '$': changePosition(1, lexer); return generateToken(TOKEN_DOLLAR, NONE, startPos, lexer);
 
         default:
@@ -264,6 +297,8 @@ Token scanToken(LexerState* lexer) {
                 const struct keyword *k = in_word_set(&lexer->file[startPos.loc], lexer->position - startPos.loc);
 
                 if(k) return generateToken(TOKEN_IDENTIFIER, k->state, startPos, lexer);
+
+                internString(&lexer->file[startPos.loc], lexer->position - startPos.loc);
 
                 return generateToken(TOKEN_IDENTIFIER, NONE, startPos, lexer);
 
@@ -316,35 +351,30 @@ Token scanToken(LexerState* lexer) {
         }
 }
 
-void showLex(LexerState* lexer){
-    printf("\033[92mFilename: %s\033[0m\n", lexer->filename);
-    printf("\033[1;34mShowing File Contents:\n\n\033[0m");
-    for(int i = 0; i < lexer->fileSize; i++){
-        printf("\033[0m%c", lexer->file[i]);
-    }
-    printf("\033[0m");
+Token consume(TokenType type, StateType state, ParserState* lexer) {
 
-    printf("\n\n\033[1;34mShowing Generated Tokens:\n");
-    for(int i = 0; i < lexer->count; i++){
-        printf("\n\033[0mType: %s\nINFO: %s\nLocation: %zu\nLength: %d\nLine: %u\nColumn: %u\n",
-                fetchTokenTypeString(lexer->tokenArray[i].type),
-                fetchTokenStateString(lexer->tokenArray[i].state),
-                lexer->tokenArray[i].pos.loc,
-                lexer->tokenArray[i].pos.length,
-                lexer->tokenArray[i].pos.line,
-                lexer->tokenArray[i].pos.column);
-    }
-    printf("\033[0m");
+    if (checkType(type, current(lexer)) &&
+        (state == -1 || checkState(state, lexer)))
+        return current(lexer);
+
+    Token currentToken = scanToken(lexer);
+
+    const char* expectedWord = fetchTokenTypeString(type);
+
+    char receivedWord[128];
+    extractTokenText(lexer->file, currentToken, receivedWord, sizeof(receivedWord));
+
+    throwError(lexer->filename, lexer->fileSize, lexer->file, currentToken.pos, ERROR_EXPECTED, type, ERROR, expectedWord, receivedWord);
+
+    synchronize(lexer);
+
+    return currentToken;
 }
 
-int lex(File *file) {
-    LexerState *lexer = file->lexer;
+Token previous(ParserState* parser) {
+    return parser->previousToken;
+}
 
-    while(1) {
-        if (criticalFailure) return 1;
-        Token eofCheck = scanToken(lexer);
-        if (eofCheck.type == TOKEN_EOF) break;
-    }
-
-    return 0;
+Token current(ParserState* parser) {
+    return parser->currentToken;
 }

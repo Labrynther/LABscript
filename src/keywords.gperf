@@ -1,5 +1,5 @@
 %{
-#include "tokens.h"
+#include "share.h"
 %}
 
 %language=ANSI-C
@@ -18,7 +18,8 @@ namespace, IDENTIFIER_NAMESPACE
 return, IDENTIFIER_RETURN
 macro, IDENTIFIER_MACRO
 pragma, IDENTIFIER_PRAGMA
-targer, PRAGMA_TARGET
+eval, IDENTIFIER_EVAL
+target, PRAGMA_TARGET
 optimize, PRAGMA_OPTIMIZE
 diagnostic, PRAGMA_DIAGNOSTIC
 quiet, PRAGMA_QUIET

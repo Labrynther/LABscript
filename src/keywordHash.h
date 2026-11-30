@@ -31,16 +31,16 @@
 
 #line 1 "keywords.gperf"
 
-#include "tokens.h"
+#include "share.h"
 #line 11 "keywords.gperf"
 struct keyword {const char *name; StateType state;};
 
-#define TOTAL_KEYWORDS 26
+#define TOTAL_KEYWORDS 27
 #define MIN_WORD_LENGTH 2
 #define MAX_WORD_LENGTH 10
 #define MIN_HASH_VALUE 2
-#define MAX_HASH_VALUE 33
-/* maximum key range = 32, duplicates = 0 */
+#define MAX_HASH_VALUE 36
+/* maximum key range = 35, duplicates = 0 */
 
 #ifdef __GNUC__
 __inline
@@ -54,32 +54,32 @@ hash (register const char *str, register size_t len)
 {
   static const unsigned char asso_values[] =
     {
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 21,  0, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 30,  0,
-      34, 34, 34, 34, 34, 34, 34,  0, 25, 34,
-      34, 34, 34, 34, 34, 34, 34, 10,  5,  0,
-      20,  0,  5,  0, 34,  5, 34, 34, 10,  0,
-       0,  0, 15,  5, 10,  0, 20,  0,  0, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34, 34, 34, 34, 34,
-      34, 34, 34, 34, 34, 34
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 28,  0, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 30,  0,
+      37, 37, 37, 37, 37, 37, 37,  0, 25, 37,
+      37, 37, 37, 37, 37, 37, 37, 10, 10,  0,
+      20,  0,  5,  0, 37,  5, 37, 37,  5,  0,
+      15,  0, 15,  5, 10,  0, 20,  0,  0, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37, 37, 37, 37, 37,
+      37, 37, 37, 37, 37, 37
     };
   register unsigned int hval = len;
 
@@ -100,64 +100,67 @@ hash (register const char *str, register size_t len)
 static const struct keyword wordlist[] =
   {
     {""}, {""},
-#line 36 "keywords.gperf"
+#line 37 "keywords.gperf"
     {"OR", IDENTIFIER_OR},
 #line 14 "keywords.gperf"
     {"obj", IDENTIFIER_OBJ},
 #line 16 "keywords.gperf"
     {"enum", IDENTIFIER_ENUM},
-#line 33 "keywords.gperf"
+#line 34 "keywords.gperf"
     {"const", TYPE_CONST},
 #line 15 "keywords.gperf"
     {"struct", IDENTIFIER_STRUCT},
-#line 39 "keywords.gperf"
+#line 40 "keywords.gperf"
     {"BITWISE", IDENTIFIER_BITWISE},
-#line 28 "keywords.gperf"
+#line 29 "keywords.gperf"
     {"int", TYPE_INT},
-#line 17 "keywords.gperf"
-    {"namespace", IDENTIFIER_NAMESPACE},
-#line 24 "keywords.gperf"
-    {"quiet", PRAGMA_QUIET},
+#line 21 "keywords.gperf"
+    {"eval", IDENTIFIER_EVAL},
 #line 25 "keywords.gperf"
+    {"quiet", PRAGMA_QUIET},
+#line 26 "keywords.gperf"
     {"strict", PRAGMA_STRICT},
     {""},
-#line 22 "keywords.gperf"
+#line 23 "keywords.gperf"
     {"optimize", PRAGMA_OPTIMIZE},
-#line 29 "keywords.gperf"
+#line 30 "keywords.gperf"
     {"char", TYPE_CHAR},
 #line 19 "keywords.gperf"
     {"macro", IDENTIFIER_MACRO},
 #line 18 "keywords.gperf"
     {"return", IDENTIFIER_RETURN},
     {""},
-#line 26 "keywords.gperf"
+#line 27 "keywords.gperf"
     {"ptr", IDENTIFIER_REFERENCE},
-#line 32 "keywords.gperf"
+#line 33 "keywords.gperf"
     {"bool", TYPE_BOOL},
-#line 30 "keywords.gperf"
+#line 31 "keywords.gperf"
     {"float", TYPE_FLOAT},
 #line 20 "keywords.gperf"
     {"pragma", IDENTIFIER_PRAGMA},
-#line 34 "keywords.gperf"
+#line 35 "keywords.gperf"
     {"private", TYPE_PRIVATE},
-#line 27 "keywords.gperf"
+#line 28 "keywords.gperf"
     {"dfr", IDENTIFIER_DEFERENCE},
-#line 37 "keywords.gperf"
-    {"AND", IDENTIFIER_AND},
+#line 17 "keywords.gperf"
+    {"namespace", IDENTIFIER_NAMESPACE},
     {""},
-#line 21 "keywords.gperf"
-    {"targer", PRAGMA_TARGET},
+#line 22 "keywords.gperf"
+    {"target", PRAGMA_TARGET},
     {""},
-#line 38 "keywords.gperf"
+#line 39 "keywords.gperf"
     {"XOR", IDENTIFIER_XOR},
     {""},
-#line 23 "keywords.gperf"
+#line 24 "keywords.gperf"
     {"diagnostic", PRAGMA_DIAGNOSTIC},
-#line 31 "keywords.gperf"
-    {"double", TYPE_DOUBLE},
+#line 38 "keywords.gperf"
+    {"AND", IDENTIFIER_AND},
     {""},
-#line 35 "keywords.gperf"
-    {"NOT", IDENTIFIER_NOT}
+#line 36 "keywords.gperf"
+    {"NOT", IDENTIFIER_NOT},
+    {""}, {""},
+#line 32 "keywords.gperf"
+    {"double", TYPE_DOUBLE}
   };
 
 const struct keyword *
@@ -177,3 +180,5 @@ in_word_set (register const char *str, register size_t len)
     }
   return 0;
 }
+#line 41 "keywords.gperf"
+

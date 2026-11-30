@@ -12,9 +12,9 @@ It is **NOT** finished (most of the features in the tutorial have not been imple
 1. Clone the repo
 2. Open the folder in a terminal
 3. type and run: ```cmake -S . -B builds```
-5. compile: ```cmake --build builds```
-7. go to the tests folder: ```cd tests```
-8. execute programs like this: ```../builds/LABscript myProgram.lab``` (replace myProgram with programs of your choice)
+4. compile: ```cmake --build builds```
+5. go to the tests folder: ```cd tests```
+6. execute programs like this: ```../builds/LABscript myProgram.lab``` (replace myProgram with programs of your choice)
 ---
 ### Hello World program:
 ```print <- “Hello World”;```
@@ -41,19 +41,26 @@ or
 
 ```a | b | c <- d…```
 
-We will be back to this shortly, but We need to introduce a new concept: objects.
+We will be back to this shortly.
+In LABscript, you need to manually create symbols by using $
 
-```obj foo <- 1.5;```
+```$a; // creates the symbol a```
+
+```a; // you can access it normally```
+
+Let me introduce a new concept: objects.
+
+```obj <- $foo | 1.5;```
 
 ---
 ### What is an object?
-An object can hold any type of data, be changed to any type, essentially javascript’s var, but with a lot more features.
+An object can hold any type of data, be changed to any type, essentially JavaScript’s var, but with a lot more features.
 
-Adding casts during the creation of an object permanently gives it those features:
+You can specify a type to permanently give it that type, you can do multiple types, which allows it to switch between types whenever
 
-```obj n <int> <- 1;```
+```obj <- [int] | $n | 1;```
 
-The following does the exact same but it’s for people who come from c-style languages:
+The following does the exact same thing, but it’s for people who come from c-style languages:
 
 ```int n <- 1;```
 
@@ -61,7 +68,7 @@ An object can have multiple casts, it has more uses than what is given as an exa
 
 ```obj n <int> <float> <- 1; // Can be a float or an int```
 
-Any identifier can be casted like this, for example:
+Any identifier can be cast like this, for example:
 
 ```if <- ||<bool> n|| | {/* This is a procedure object, it will be explained later */};```
 
@@ -151,7 +158,7 @@ We can call an object, and that object can call whatever objects, like a chain r
 
 This is the very very basic breakdown of my language, there are many more nuances and features I haven’t covered here yet.
 
-All of the code is just objects, namespaces, structs, and enums in the high level and also preprocessor directives like pragmasts.
+All of the code is just objects, namespaces, structs, and enums in the high level and also preprocessor directives like pragmas.
 
 All the files listed in the compilation process are compiled together and can access each others’ namespaces if explicitly listed:
 ```
